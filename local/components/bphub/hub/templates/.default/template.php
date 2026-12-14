@@ -143,7 +143,7 @@ global $APPLICATION;
                             <button
                                 type="button"
                                 class="ui-btn ui-btn-xs ui-btn-success"
-                                onclick="bpHubOpenSlider('/bizproc/start/')"
+                                onclick="bpHubStartBp(<?= (int)($proc['IBLOCK_ID'] ?? 0) ?>, '<?= CUtil::JSEscape($proc['TITLE'] ?? '') ?>')"
                             >
                                 + Запустить БП
                             </button>
@@ -245,6 +245,31 @@ global $APPLICATION;
 </div>
 
 <script>
+function bpHubStartBp(iblockId, title) {
+    iblockId = parseInt(iblockId, 10);
+    if (!iblockId) {
+        bpHubOpenSlider('/bizproc/start/');
+        return;
+    }
+    if (window.BX && BX.Runtime && typeof BX.Runtime.loadExtension === 'function') {
+        BX.Runtime.loadExtension('lists.element.creation-guide').then(function(ext) {
+            var guide = ext && ext.CreationGuide;
+            if (guide && typeof guide.open === 'function') {
+                guide.open({
+                    iBlockTypeId: 'bitrix_processes',
+                    iBlockId: iblockId,
+                    analyticsP1: title || ''
+                });
+            } else {
+                bpHubOpenSlider('/bp-2-0/?action=create_bp&iblock_id=' + iblockId);
+            }
+        }).catch(function() {
+            bpHubOpenSlider('/bp-2-0/?action=create_bp&iblock_id=' + iblockId);
+        });
+    } else {
+        bpHubOpenSlider('/bp-2-0/?action=create_bp&iblock_id=' + iblockId);
+    }
+}
 function bpHubOpenSlider(url) {
     if (window.BX && BX.SidePanel && BX.SidePanel.Instance) {
         BX.SidePanel.Instance.open(url, {
@@ -278,7 +303,22 @@ window.addEventListener('unhandledrejection', function(e) {
     console.error('[BPHUB PROMISE ERROR]', e.reason);
 });
 
-if (typeof BX !== 'undefined') { BX.ready(function() {
+if (typeof BX !== 'undefined') { 
+BX.addCustomEvent('SidePanel.Slider:onMessage', function(event) {
+    try {
+        var compat = event && event.getCompatData ? event.getCompatData() : null;
+        var sliderEvent = compat && compat[0] ? compat[0] : null;
+        if (sliderEvent && typeof sliderEvent.getEventId === 'function' &&
+            sliderEvent.getEventId() === 'BX.Lists.Element.CreationGuide:onElementCreated') {
+            setTimeout(function() {
+                var url = new URL(window.location.href);
+                url.searchParams.set('refresh', '1');
+                window.location.href = url.toString();
+            }, 500);
+        }
+    } catch (e) {}
+});
+BX.ready(function() {
     var searchInput = document.getElementById('bphubCatalogSearchInput');
     var grid = document.getElementById('bphubCatalogGrid');
     var counter = document.getElementById('bphubCatalogCount');

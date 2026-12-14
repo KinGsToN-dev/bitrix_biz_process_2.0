@@ -48,9 +48,10 @@ class CBphubHubComponent extends CBitrixComponent
         $request = Context::getCurrent()->getRequest();
         $action = (string)$request->getQuery('action');
 
-        // Режим 1: Старый action=create_bp перенаправляем на штатный слайдер БП
+        // Режим 1: Слайдерная форма создания и запуска БП (fallback)
         if ($action === 'create_bp') {
-            LocalRedirect('/bizproc/start/');
+            $iblockId = (int)$request->getQuery('iblock_id');
+            $this->handleCreateBpAction($iblockId);
             return;
         }
 
@@ -657,9 +658,24 @@ class CBphubHubComponent extends CBitrixComponent
             }
         }
 
-        // 2. Бизнес-процессы (bitrix_processes) — открываем нашу собственную слайдерную форму
+        // 2. Бизнес-процессы (bitrix_processes) — только реальные БП с привязанными шаблонами
         if (Loader::includeModule('iblock')) {
             try {
+                $templatesByIblock = [];
+                if (Loader::includeModule('bizproc') && class_exists(\Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateTable::class)) {
+                    $tplRows = \Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateTable::getList([
+                        'select' => ['ID', 'DOCUMENT_TYPE'],
+                    ]);
+                    while ($tplRow = $tplRows->fetch()) {
+                        $dt = is_array($tplRow['DOCUMENT_TYPE'])
+                            ? implode('|', $tplRow['DOCUMENT_TYPE'])
+                            : (string)$tplRow['DOCUMENT_TYPE'];
+                        if (preg_match('/iblock_(\d+)/', $dt, $m)) {
+                            $templatesByIblock[(int)$m[1]][] = (int)$tplRow['ID'];
+                        }
+                    }
+                }
+
                 $iblockFilter = [
                     '=IBLOCK_TYPE_ID' => $this->arParams['PROCESSES_IBLOCK_TYPE'],
                     '=ACTIVE' => 'Y',
@@ -670,17 +686,22 @@ class CBphubHubComponent extends CBitrixComponent
                 $rsIblocks = \CIBlock::GetList(['SORT' => 'ASC', 'NAME' => 'ASC'], $iblockFilter);
                 while ($ib = $rsIblocks->Fetch()) {
                     $iblockId = (int)$ib['ID'];
+                    if (empty($templatesByIblock[$iblockId])) {
+                        continue;
+                    }
                     if ($checkPerms && !\CIBlockSectionRights::UserHasRightTo($iblockId, 0, 'section_element_bind')) {
                         continue;
                     }
 
                     $title = (string)$ib['NAME'];
                     $code = (string)($ib['CODE'] ?? '');
-                    $createUrl = '/bizproc/start/'; // Штатный слайдер запуска БП Битрикс24
+                    $createUrl = '/bp-2-0/?action=create_bp&iblock_id=' . $iblockId;
 
                     $items[] = [
                         'ID' => 'bp_iblock_' . $iblockId,
                         'SOURCE' => 'bizproc',
+                        'IBLOCK_ID' => $iblockId,
+                        'TEMPLATE_IDS' => $templatesByIblock[$iblockId],
                         'ENTITY_TYPE_ID' => null,
                         'TITLE' => $title,
                         'CODE' => $code,
@@ -695,7 +716,6 @@ class CBphubHubComponent extends CBitrixComponent
                 AddMessage2Log('BpHub IBlock processes catalog error: ' . $e->getMessage(), 'bphub');
             }
         }
-
         // 3. Дополнительные кастомные страницы / сервисы
         foreach ($this->arParams['EXTRA_PROCESSES'] as $extra) {
             if (!is_array($extra) || empty($extra['TITLE']) || empty($extra['CREATE_URL'])) {
