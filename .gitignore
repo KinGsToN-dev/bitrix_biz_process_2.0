@@ -7,6 +7,7 @@ cat > .gitignore << 'EOF'
 # Разрешаем только нужные папки и файлы
 !/.gitignore
 !/local/
+!/README.md
 !/bp-2-0/
 
 # Внутри local / bp-2-0 игнорируем мусор
