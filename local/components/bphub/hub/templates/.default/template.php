@@ -59,6 +59,16 @@ global $APPLICATION;
     .bphub-tab.is-active { background: #2067b0; color: #fff; }
     .bphub-badge { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; }
     .bphub-task-card { background: #fff; border: 1px solid #e2e7eb; border-left: 4px solid #f5b014; border-radius: 6px; padding: 12px 16px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+@media (max-width: 768px) {
+    .bphub-top-bar { flex-direction: column; align-items: stretch; }
+    .bphub-filter-box, .bphub-catalog-search { min-width: 0; }
+    .bphub-grid { grid-template-columns: 1fr; }
+    .bphub-task-card { flex-direction: column; align-items: stretch; }
+    .bphub-pills { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
+    .bphub-tabs { overflow-x: auto; white-space: nowrap; }
+}
+.bphub-empty { text-align: center; padding: 28px 16px; background: #f8fafb; border: 1px dashed #c6cdd3; border-radius: 8px; color: #6a737f; font-size: 14px; }
 </style>
 
 <div class="bphub-wrap">
@@ -95,6 +105,7 @@ global $APPLICATION;
         </div>
     </div>
 
+    <?php if (!isset($arResult['SHOW_CATALOG']) || $arResult['SHOW_CATALOG']): ?>
     <div class="bphub-pills">
         <?php foreach ($arResult['SECTIONS'] as $code => $label): ?>
             <?php
@@ -112,7 +123,7 @@ global $APPLICATION;
     </div>
 
     <?php if (empty($arResult['CATALOG'])): ?>
-        <div class="ui-alert ui-alert-warning">Подходящих процессов не найдено.</div>
+        <div class="bphub-empty">Подходящих процессов не найдено. Измените поиск или выберите другой раздел.</div>
     <?php else: ?>
         <div class="bphub-grid" id="bphubCatalogGrid">
             <?php foreach ($arResult['CATALOG'] as $proc): ?>
@@ -166,6 +177,8 @@ global $APPLICATION;
         </div>
     <?php endif; ?>
 
+    <?php endif; ?>
+<?php if (!isset($arResult['SHOW_REQUESTS']) || $arResult['SHOW_REQUESTS']): ?>
     <div class="bphub-tabs">
         <a
             href="<?= htmlspecialcharsbx($APPLICATION->GetCurPageParam('tab=my', ['tab'])) ?>"
@@ -178,14 +191,14 @@ global $APPLICATION;
                 href="<?= htmlspecialcharsbx($APPLICATION->GetCurPageParam('tab=tasks', ['tab'])) ?>"
                 class="bphub-tab<?= $arResult['ACTIVE_TAB'] === 'tasks' ? ' is-active' : '' ?>"
             >
-                На согласовании (<?= count($arResult['PENDING_TASKS']) ?>)
+                На согласовании (<?= (int)($arResult['PENDING_TASKS_TOTAL'] ?? count($arResult['PENDING_TASKS'])) ?>)
             </a>
         <?php endif; ?>
     </div>
 
     <?php if ($arResult['ACTIVE_TAB'] === 'tasks' && $arResult['SHOW_TASKS_TAB']): ?>
         <?php if (empty($arResult['PENDING_TASKS'])): ?>
-            <div class="ui-alert ui-alert-success">Активных заданий на согласовании нет.</div>
+            <div class="bphub-empty">Активных заданий на согласовании нет.</div>
         <?php else: ?>
             <?php foreach ($arResult['PENDING_TASKS'] as $task): ?>
                 <div class="bphub-task-card">
@@ -207,7 +220,17 @@ global $APPLICATION;
                     </button>
                 </div>
             <?php endforeach; ?>
-        <?php endif; ?>
+            <?php if (!empty($arResult['PENDING_TASKS_NAV']) && $arResult['PENDING_TASKS_TOTAL'] > $arResult['PAGE_SIZE']): ?>
+                <?php $APPLICATION->IncludeComponent(
+                    'bitrix:main.pagenavigation',
+                    '',
+                    [
+                        'NAV_OBJECT' => $arResult['PENDING_TASKS_NAV'],
+                        'SEPARATE' => 'N',
+                    ],
+                    false
+                ); ?>
+            <?php endif; ?>        <?php endif; ?>
     <?php else: ?>
         <?php
         $APPLICATION->IncludeComponent(
@@ -242,6 +265,7 @@ global $APPLICATION;
         );
         ?>
     <?php endif; ?>
+<?php endif; ?>
 </div>
 
 <script>

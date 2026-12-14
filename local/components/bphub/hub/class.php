@@ -16,6 +16,8 @@ use Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateTable;
 
 class CBphubHubComponent extends CBitrixComponent
 {
+    public const CACHE_VERSION = 'v6';
+
     private int $userId = 0;
 
     public function onPrepareComponentParams($arParams): array
@@ -23,6 +25,9 @@ class CBphubHubComponent extends CBitrixComponent
         $arParams['PAGE_SIZE'] = max(5, min(200, (int)($arParams['PAGE_SIZE'] ?? 20)));
         $arParams['ITEMS_LIMIT_PER_SOURCE'] = max(10, min(500, (int)($arParams['ITEMS_LIMIT_PER_SOURCE'] ?? 100)));
         $arParams['SHOW_TASKS_TAB'] = (($arParams['SHOW_TASKS_TAB'] ?? 'Y') === 'Y') ? 'Y' : 'N';
+        $arParams['SHOW_CATALOG'] = (($arParams['SHOW_CATALOG'] ?? 'Y') === 'Y') ? 'Y' : 'N';
+        $arParams['SHOW_REQUESTS'] = (($arParams['SHOW_REQUESTS'] ?? 'Y') === 'Y') ? 'Y' : 'N';
+        $arParams['START_MODE'] = (string)($arParams['START_MODE'] ?? 'creation_guide');
         $arParams['CHECK_ADD_PERMISSIONS'] = (($arParams['CHECK_ADD_PERMISSIONS'] ?? 'Y') === 'Y') ? 'Y' : 'N';
         $arParams['PROCESSES_IBLOCK_TYPE'] = (string)($arParams['PROCESSES_IBLOCK_TYPE'] ?? 'bitrix_processes');
         $arParams['PROCESSES_BASE_URL'] = (string)($arParams['PROCESSES_BASE_URL'] ?? '/bizproc/processes/');
@@ -96,9 +101,23 @@ class CBphubHubComponent extends CBitrixComponent
             $nav->getLimit()
         );
 
-        $pendingTasks = ($this->arParams['SHOW_TASKS_TAB'] === 'Y')
-            ? $this->getPendingTasks()
-            : [];
+        $pendingTasks = [];
+        $pendingTasksTotal = 0;
+        $pendingTasksNav = null;
+        if ($this->arParams['SHOW_TASKS_TAB'] === 'Y') {
+            $allPendingTasks = $this->getPendingTasks();
+            $pendingTasksTotal = count($allPendingTasks);
+            $pendingTasksNav = new PageNavigation('bphub_tasks_nav');
+            $pendingTasksNav->allowAllRecords(false)
+                ->setPageSize($this->arParams['PAGE_SIZE'])
+                ->initFromUri();
+            $pendingTasksNav->setRecordCount($pendingTasksTotal);
+            $pendingTasks = array_slice(
+                $allPendingTasks,
+                $pendingTasksNav->getOffset(),
+                $pendingTasksNav->getLimit()
+            );
+        }
 
         $this->arResult = [
             'USER_ID' => $this->userId,
@@ -109,6 +128,11 @@ class CBphubHubComponent extends CBitrixComponent
             'MY_REQUESTS' => $pagedRequests,
             'MY_REQUESTS_TOTAL' => count($filteredRequests),
             'PENDING_TASKS' => $pendingTasks,
+            'PENDING_TASKS_TOTAL' => $pendingTasksTotal,
+            'PENDING_TASKS_NAV' => $pendingTasksNav,
+            'SHOW_CATALOG' => $this->arParams['SHOW_CATALOG'] === 'Y',
+            'SHOW_REQUESTS' => $this->arParams['SHOW_REQUESTS'] === 'Y',
+            'START_MODE' => $this->arParams['START_MODE'],
             'FILTER_ID' => $filterId,
             'FILTER_DEFINITIONS' => $filterDefinitions,
             'FILTER_PRESETS' => $filterPresets,
@@ -767,7 +791,7 @@ class CBphubHubComponent extends CBitrixComponent
         }
 
         $cache = Cache::createInstance();
-        $cacheId = 'hub_requests_v5_' . $this->userId . '_' . $this->arParams['ITEMS_LIMIT_PER_SOURCE'];
+        $cacheId = 'hub_requests_' . self::CACHE_VERSION . '_' . $this->userId . '_' . $this->arParams['ITEMS_LIMIT_PER_SOURCE'];
         $cacheDir = 'bphub/hub/u_' . $this->userId;
 
         if ($forceRefresh) {

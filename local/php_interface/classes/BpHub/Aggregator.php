@@ -9,6 +9,10 @@ use Bitrix\Intranet\CustomSection\Entity\CustomSectionTable;
 use Bitrix\Bizproc\Workflow\Entity\WorkflowStateTable;
 use Bitrix\Bizproc\Workflow\Template\Entity\WorkflowTemplateTable;
 
+/**
+ * @deprecated Не используется в bphub:hub. Оставлен для обратной совместимости.
+ *             Основная логика: local/components/bphub/hub/class.php
+ */
 class Aggregator
 {
     private int $userId;
