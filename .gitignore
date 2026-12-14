@@ -1,0 +1,17 @@
+[ -f .gitignore ] && cp .gitignore .gitignore.bak
+
+cat > .gitignore << 'EOF'
+# Игнорируем всё в корне Битрикса
+/*
+
+# Разрешаем только нужные папки и файлы
+!/.gitignore
+!/local/
+!/bp-2-0/
+
+# Внутри local / bp-2-0 игнорируем мусор
+*.log
+*.bak
+.DS_Store
+/local/**/.DS_Store
+EOF

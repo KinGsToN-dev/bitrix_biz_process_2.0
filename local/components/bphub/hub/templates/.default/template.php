@@ -1,0 +1,315 @@
+<?php
+if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true) {
+    die();
+}
+
+use Bitrix\Main\UI\Extension;
+
+Extension::load(['ui.sidepanel', 'ui.buttons', 'ui.alerts']);
+
+/** @var array $arResult */
+$gridRows = [];
+foreach ($arResult['MY_REQUESTS'] as $req) {
+    $titleHtml = $req['OPEN_IN_SLIDER']
+        ? '<a href="javascript:void(0)" onclick="bpHubOpenSlider(\'' . CUtil::JSEscape($req['URL']) . '\')">' . htmlspecialcharsbx($req['TITLE']) . '</a>'
+        : '<a href="' . htmlspecialcharsbx($req['URL']) . '">' . htmlspecialcharsbx($req['TITLE']) . '</a>';
+
+    if ($req['SEMANTICS'] === 'S') {
+        $badgeStyle = 'background:#e8f8ee;color:#1b7e3c;border:1px solid #a6e3bb;';
+    } elseif ($req['SEMANTICS'] === 'F') {
+        $badgeStyle = 'background:#fdecec;color:#a82020;border:1px solid #f5b7b7;';
+    } else {
+        $badgeStyle = 'background:#eef6ff;color:#1c5fa8;border:1px solid #bdd9fa;';
+    }
+
+    $statusHtml = '<span class="bphub-badge" style="' . $badgeStyle . '">' . htmlspecialcharsbx($req['STATUS']) . '</span>';
+
+    $gridRows[] = [
+        'id' => $req['ROW_ID'],
+        'columns' => [
+            'TITLE' => $titleHtml,
+            'PROCESS_NAME' => htmlspecialcharsbx($req['PROCESS_NAME']),
+            'SOURCE_LABEL' => htmlspecialcharsbx($req['SOURCE_LABEL']),
+            'STATUS' => $statusHtml,
+            'ASSIGNED_NAME' => htmlspecialcharsbx($req['ASSIGNED_NAME']),
+            'DATE_CREATE' => htmlspecialcharsbx($req['DATE_CREATE']),
+            'DATE_UPDATE' => htmlspecialcharsbx($req['DATE_UPDATE']),
+        ],
+    ];
+}
+
+global $APPLICATION;
+?>
+
+<style>
+    .bphub-wrap { padding: 16px 20px; }
+    .bphub-top-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .bphub-filter-box { flex: 1; min-width: 320px; }
+    .bphub-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .bphub-pill { padding: 6px 12px; border-radius: 16px; border: 1px solid #d5dce0; background: #fff; color: #333; text-decoration: none; font-size: 13px; }
+    .bphub-pill.is-active { background: #2fc6f6; border-color: #2fc6f6; color: #fff; font-weight: 600; }
+    .bphub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin-bottom: 26px; }
+    .bphub-card { background: #fff; border: 1px solid #e2e7eb; border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+    .bphub-card-tag { font-size: 11px; color: #6a737f; text-transform: uppercase; letter-spacing: 0.4px; }
+    .bphub-card-title { font-size: 15px; font-weight: 600; color: #20252a; }
+    .bphub-section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: 18px 0 12px; }
+    .bphub-section-title { font-size: 17px; font-weight: 600; color: #20252a; margin: 0; }
+    .bphub-tabs { display: flex; gap: 8px; border-bottom: 1px solid #e2e7eb; padding-bottom: 10px; margin-bottom: 14px; }
+    .bphub-tab { padding: 7px 14px; border-radius: 6px; text-decoration: none; font-size: 14px; color: #333; background: #f4f6f8; font-weight: 500; }
+    .bphub-tab.is-active { background: #2067b0; color: #fff; }
+    .bphub-badge { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; }
+    .bphub-task-card { background: #fff; border: 1px solid #e2e7eb; border-left: 4px solid #f5b014; border-radius: 6px; padding: 12px 16px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+</style>
+
+<div class="bphub-wrap">
+    <div class="bphub-top-bar">
+        <div class="bphub-catalog-search" style="flex:1; min-width:280px;">
+            <div class="ui-ctl ui-ctl-textbox ui-ctl-w100">
+                <input
+                    type="text"
+                    id="bphubCatalogSearchInput"
+                    class="ui-ctl-element"
+                    placeholder="Поиск процесса по названию, коду или разделу..."
+                    value="<?= htmlspecialcharsbx($_GET['q'] ?? '') ?>"
+                >
+            </div>
+        </div>
+        <div class="bphub-filter-box">
+            <?php
+            $APPLICATION->IncludeComponent(
+                'bitrix:main.ui.filter',
+                '',
+                [
+                    'FILTER_ID' => $arResult['FILTER_ID'],
+                    'GRID_ID' => $arResult['GRID_ID'],
+                    'FILTER' => $arResult['FILTER_DEFINITIONS'],
+                    'FILTER_PRESETS' => $arResult['FILTER_PRESETS'],
+                    'ENABLE_LIVE_SEARCH' => false,
+                    'ENABLE_LABEL' => true,
+                ]
+            );
+            ?>
+        </div>
+        <div>
+            <a href="<?= htmlspecialcharsbx($APPLICATION->GetCurPageParam('refresh=1', ['refresh'])) ?>" class="ui-btn ui-btn-sm ui-btn-light">Обновить данные</a>
+        </div>
+    </div>
+
+    <div class="bphub-pills">
+        <?php foreach ($arResult['SECTIONS'] as $code => $label): ?>
+            <?php
+            $url = $APPLICATION->GetCurPageParam('section=' . urlencode($code), ['section']);
+            $activeClass = ($arResult['SECTION_CODE'] === $code) ? ' is-active' : '';
+            ?>
+            <a href="<?= htmlspecialcharsbx($url) ?>" class="bphub-pill<?= $activeClass ?>">
+                <?= htmlspecialcharsbx($label) ?>
+            </a>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="bphub-section-head">
+        <h2 class="bphub-section-title">Каталог процессов (<span id="bphubCatalogCount"><?= count($arResult['CATALOG']) ?></span>)</h2>
+    </div>
+
+    <?php if (empty($arResult['CATALOG'])): ?>
+        <div class="ui-alert ui-alert-warning">Подходящих процессов не найдено.</div>
+    <?php else: ?>
+        <div class="bphub-grid" id="bphubCatalogGrid">
+            <?php foreach ($arResult['CATALOG'] as $proc): ?>
+                <div class="bphub-card" data-keywords="<?= htmlspecialcharsbx($proc['KEYWORDS']) ?>">
+                    <div>
+                        <div class="bphub-card-tag"><?= htmlspecialcharsbx($proc['SECTION_TITLE']) ?></div>
+                        <div class="bphub-card-title"><?= htmlspecialcharsbx($proc['TITLE']) ?></div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <?php if ($proc['SOURCE'] === 'smart'): ?>
+                            <button
+                                type="button"
+                                class="ui-btn ui-btn-xs ui-btn-success"
+                                onclick="bpHubOpenSlider('<?= CUtil::JSEscape($proc['CREATE_URL']) ?>')"
+                            >
+                                + Создать (CRM)
+                            </button>
+                            <?php if (!empty($proc['LIST_URL'])): ?>
+                                <a
+                                    class="ui-btn ui-btn-xs ui-btn-light"
+                                    href="<?= htmlspecialcharsbx($proc['LIST_URL']) ?>"
+                                    onclick="bpHubOpenSlider('<?= CUtil::JSEscape($proc['LIST_URL']) ?>'); return false;"
+                                >
+                                    Список
+                                </a>
+                            <?php endif; ?>
+                        <?php elseif ($proc['SOURCE'] === 'bizproc'): ?>
+                            <button
+                                type="button"
+                                class="ui-btn ui-btn-xs ui-btn-success"
+                                onclick="bpHubOpenSlider('/bizproc/start/')"
+                            >
+                                + Запустить БП
+                            </button>
+                        <?php elseif ($proc['OPEN_IN_SLIDER']): ?>
+                            <button
+                                type="button"
+                                class="ui-btn ui-btn-xs ui-btn-success"
+                                onclick="bpHubOpenSlider('<?= CUtil::JSEscape($proc['CREATE_URL']) ?>')"
+                            >
+                                + Создать заявку
+                            </button>
+                        <?php else: ?>
+                            <a class="ui-btn ui-btn-xs ui-btn-success" href="<?= htmlspecialcharsbx($proc['CREATE_URL']) ?>">
+                                + Создать заявку
+                            </a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+
+    <div class="bphub-tabs">
+        <a
+            href="<?= htmlspecialcharsbx($APPLICATION->GetCurPageParam('tab=my', ['tab'])) ?>"
+            class="bphub-tab<?= $arResult['ACTIVE_TAB'] === 'my' ? ' is-active' : '' ?>"
+        >
+            Мои заявки (<?= (int)$arResult['MY_REQUESTS_TOTAL'] ?>)
+        </a>
+        <?php if ($arResult['SHOW_TASKS_TAB']): ?>
+            <a
+                href="<?= htmlspecialcharsbx($APPLICATION->GetCurPageParam('tab=tasks', ['tab'])) ?>"
+                class="bphub-tab<?= $arResult['ACTIVE_TAB'] === 'tasks' ? ' is-active' : '' ?>"
+            >
+                На согласовании (<?= count($arResult['PENDING_TASKS']) ?>)
+            </a>
+        <?php endif; ?>
+    </div>
+
+    <?php if ($arResult['ACTIVE_TAB'] === 'tasks' && $arResult['SHOW_TASKS_TAB']): ?>
+        <?php if (empty($arResult['PENDING_TASKS'])): ?>
+            <div class="ui-alert ui-alert-success">Активных заданий на согласовании нет.</div>
+        <?php else: ?>
+            <?php foreach ($arResult['PENDING_TASKS'] as $task): ?>
+                <div class="bphub-task-card">
+                    <div>
+                        <div><strong><?= htmlspecialcharsbx($task['NAME']) ?></strong></div>
+                        <?php if ($task['DOCUMENT_NAME'] !== ''): ?>
+                            <div><?= htmlspecialcharsbx($task['DOCUMENT_NAME']) ?></div>
+                        <?php endif; ?>
+                        <?php if ($task['MODIFIED'] !== ''): ?>
+                            <small>Обновлено: <?= htmlspecialcharsbx($task['MODIFIED']) ?></small>
+                        <?php endif; ?>
+                    </div>
+                    <button
+                        type="button"
+                        class="ui-btn ui-btn-xs ui-btn-primary"
+                        onclick="bpHubOpenSlider('<?= CUtil::JSEscape($task['TASK_URL']) ?>')"
+                    >
+                        Открыть задание
+                    </button>
+                </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
+    <?php else: ?>
+        <?php
+        $APPLICATION->IncludeComponent(
+            'bitrix:main.ui.grid',
+            '',
+            [
+                'GRID_ID' => $arResult['GRID_ID'],
+                'COLUMNS' => [
+                    ['id' => 'TITLE', 'name' => 'Заявка / Суть', 'sort' => 'TITLE', 'default' => true],
+                    ['id' => 'PROCESS_NAME', 'name' => 'Процесс', 'sort' => 'PROCESS_NAME', 'default' => true],
+                    ['id' => 'SOURCE_LABEL', 'name' => 'Источник', 'sort' => 'SOURCE_LABEL', 'default' => true],
+                    ['id' => 'STATUS', 'name' => 'Статус / Стадия', 'sort' => 'STATUS', 'default' => true],
+                    ['id' => 'ASSIGNED_NAME', 'name' => 'Ответственный', 'sort' => 'ASSIGNED_NAME', 'default' => true],
+                    ['id' => 'DATE_CREATE', 'name' => 'Создана', 'sort' => 'DATE_CREATE', 'default' => true],
+                    ['id' => 'DATE_UPDATE', 'name' => 'Обновлена', 'sort' => 'DATE_UPDATE', 'default' => false],
+                ],
+                'ROWS' => $gridRows,
+                'TOTAL_ROWS_COUNT' => (int)$arResult['MY_REQUESTS_TOTAL'],
+                'SHOW_ROW_CHECKBOXES' => false,
+                'NAV_OBJECT' => $arResult['NAV_OBJECT'],
+                'AJAX_MODE' => 'N',
+                'ALLOW_COLUMNS_SORT' => true,
+                'ALLOW_COLUMNS_RESIZE' => true,
+                'ALLOW_HORIZONTAL_SCROLL' => true,
+                'PAGE_SIZES' => [
+                    ['NAME' => '10', 'VALUE' => '10'],
+                    ['NAME' => '20', 'VALUE' => '20'],
+                    ['NAME' => '50', 'VALUE' => '50'],
+                ],
+                'DEFAULT_PAGE_SIZE' => (int)$arResult['PAGE_SIZE'],
+            ]
+        );
+        ?>
+    <?php endif; ?>
+</div>
+
+<script>
+function bpHubOpenSlider(url) {
+    if (window.BX && BX.SidePanel && BX.SidePanel.Instance) {
+        BX.SidePanel.Instance.open(url, {
+            width: 820,
+            cacheable: false,
+            allowChangeHistory: false,
+            events: {
+                onCloseComplete: function() {
+                    try {
+                        var u = new URL(window.location.href);
+                        u.searchParams.set('refresh', '1');
+                        u.searchParams.delete('action');
+                        u.searchParams.delete('iblock_id');
+                        u.searchParams.delete('IFRAME');
+                        window.location.href = u.toString();
+                    } catch (e) {
+                        window.location.reload();
+                    }
+                }
+            }
+        });
+    } else {
+        window.location.href = url;
+    }
+}
+
+window.addEventListener('error', function(e) {
+    console.error('[BPHUB JS ERROR]', e.message, e.filename + ':' + e.lineno + ':' + e.colno, e.error || '');
+});
+window.addEventListener('unhandledrejection', function(e) {
+    console.error('[BPHUB PROMISE ERROR]', e.reason);
+});
+
+if (typeof BX !== 'undefined') { BX.ready(function() {
+    var searchInput = document.getElementById('bphubCatalogSearchInput');
+    var grid = document.getElementById('bphubCatalogGrid');
+    var counter = document.getElementById('bphubCatalogCount');
+
+    function filterCardsByText(text) {
+        if (!grid) return;
+        var q = (text || '').trim().toLowerCase();
+        var cards = grid.querySelectorAll('.bphub-card');
+        var visible = 0;
+
+        cards.forEach(function(card) {
+            var kw = (card.getAttribute('data-keywords') || '').toLowerCase();
+            var match = (q === '' || kw.indexOf(q) !== -1);
+            card.style.display = match ? '' : 'none';
+            if (match) visible++;
+        });
+
+        if (counter) counter.textContent = String(visible);
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener('input', function() {
+            filterCardsByText(this.value);
+        });
+    }
+
+    BX.addCustomEvent('BX.Main.Filter:apply', function() {
+        var url = new URL(window.location.href);
+        url.searchParams.set('tab', 'my');
+        url.searchParams.set('refresh', '1');
+        window.location.href = url.toString();
+    });
+}); }
+</script>
